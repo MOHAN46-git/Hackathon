@@ -13,7 +13,7 @@ Security properties:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -77,7 +77,7 @@ async def get_or_create_user(
 
     # ── Step 2: New identity — create user + external_identity atomically ─────
     # Create the AURA user record first.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     new_user = User(
         id=uuid.uuid4(),
         email=email_at_login,      # Profile data only — not identity

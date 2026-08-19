@@ -11,16 +11,10 @@ and patterns are redacted; harmless fields with similar names are preserved.
 from __future__ import annotations
 
 import json
-from io import StringIO
 from typing import Any
-
-import pytest
-import structlog
 
 from app.core.logging import (
     _REDACTED,
-    _SENSITIVE_FIELDS,
-    _SENSITIVE_HEADERS,
     redact_processor,
 )
 
@@ -171,7 +165,6 @@ def test_harmless_fields_are_not_redacted() -> None:
         "latency_ms": 42,
     }
     result = _process(event)
-    serialized = json.dumps(result)
 
     # These must be preserved (not overbroad redaction)
     assert result["user_id"] == "aura-uuid-abc"

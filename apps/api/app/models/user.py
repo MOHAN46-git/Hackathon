@@ -14,7 +14,7 @@ Security properties:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -23,7 +23,7 @@ from app.core.database import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class User(Base):
@@ -61,12 +61,12 @@ class User(Base):
     )
 
     # Relationships
-    external_identities: Mapped[list["ExternalIdentity"]] = relationship(
+    external_identities: Mapped[list[ExternalIdentity]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="select",
     )
-    preferences: Mapped[list["ProfilePreference"]] = relationship(
+    preferences: Mapped[list[ProfilePreference]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
         lazy="select",
@@ -124,7 +124,7 @@ class ExternalIdentity(Base):
         nullable=False,
     )
 
-    user: Mapped["User"] = relationship(back_populates="external_identities")
+    user: Mapped[User] = relationship(back_populates="external_identities")
 
     def __repr__(self) -> str:
         return f"<ExternalIdentity issuer={self.issuer!r} subject={self.subject!r} user_id={self.user_id}>"
@@ -161,7 +161,7 @@ class ProfilePreference(Base):
         nullable=False,
     )
 
-    user: Mapped["User"] = relationship(back_populates="preferences")
+    user: Mapped[User] = relationship(back_populates="preferences")
 
     def __repr__(self) -> str:
         return f"<ProfilePreference id={self.id} user_id={self.user_id} key={self.key!r}>"

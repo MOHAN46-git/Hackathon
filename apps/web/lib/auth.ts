@@ -114,10 +114,10 @@ export const authConfig: NextAuthConfig = {
         // account.access_token, account.refresh_token are present here
         // but are deliberately NOT stored in the token.
 
-        const issuer = account.iss ?? // Provider-reported issuer
+        const issuer = (account.iss ?? // Provider-reported issuer
           (account.provider === "google"
             ? "https://accounts.google.com"
-            : account.provider);
+            : account.provider)) as string;
         const subject = account.providerAccountId; // Stable provider subject
 
         // Resolve AURA internal UUID via the backend
@@ -152,19 +152,14 @@ export const authConfig: NextAuthConfig = {
      * SG01-01: Only AURA-safe fields are exposed.
      * Provider tokens are NEVER passed to the session.
      */
-    session({ session, token }): Session {
+    session({ session, token }) {
       return {
         ...session,
         user: {
-          // AURA internal UUID — safe to expose for client-side routing/display
+          ...session.user,
           aura_user_id: (token.aura_user_id as string) ?? "",
-          // Safe display information
           display_name: (token.display_name as string | null) ?? null,
-          email: (token.email as string | null) ?? null,
-          // Explicitly NO provider credentials:
-          // access_token: omitted
-          // refresh_token: omitted
-          // id_token: omitted
+          email: (token.email as string | null) ?? session.user?.email ?? null,
         },
       };
     },

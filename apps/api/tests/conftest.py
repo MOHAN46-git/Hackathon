@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
+from datetime import UTC, datetime, timedelta
 
-import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -26,7 +25,6 @@ os.environ.setdefault("ALLOWED_ORIGINS", "http://localhost:3000")
 
 from jose import jwt
 
-from app.core.config import get_settings
 from app.core.database import Base, get_db
 from app.main import app
 
@@ -50,7 +48,7 @@ def make_aura_jwt(
     if user_id is None:
         user_id = str(uuid.uuid4())
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict = {
         "sub": user_id,
         "iss": issuer,

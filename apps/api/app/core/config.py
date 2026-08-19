@@ -4,7 +4,6 @@ Validates all required environment variables at startup. Fails fast on missing c
 """
 from __future__ import annotations
 
-import os
 from functools import lru_cache
 from typing import Literal
 
@@ -86,7 +85,7 @@ class Settings(BaseSettings):
         return v  # Checked in model_validator below with env context
 
     @model_validator(mode="after")
-    def production_security_checks(self) -> "Settings":
+    def production_security_checks(self) -> Settings:
         """Fail startup on insecure production configuration."""
         if self.app_env == "production":
             # Block wildcard CORS in production

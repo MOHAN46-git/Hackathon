@@ -6,7 +6,7 @@ make_aura_jwt: mint test JWTs with configurable properties.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from jose import jwt
 
@@ -30,7 +30,7 @@ def make_aura_jwt(
     if user_id is None:
         user_id = str(uuid.uuid4())
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload: dict = {
         "sub": user_id,
         "iss": issuer,

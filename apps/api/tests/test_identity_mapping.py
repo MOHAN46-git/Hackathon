@@ -9,14 +9,11 @@ Proves the (issuer, subject) → AURA UUID mapping is:
 """
 from __future__ import annotations
 
-import uuid
-
 import pytest
-import pytest_asyncio
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import ExternalIdentity, User
+from app.models.user import ExternalIdentity
 from app.services.identity import get_or_create_user
 
 
