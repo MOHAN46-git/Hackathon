@@ -1,0 +1,54 @@
+version: '3.9'
+
+# AURA Sprint 0 — Development Docker Compose
+# Redis: Excluded. No Sprint-0 requirement justifies it. See SECURITY.md.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aura_postgres_dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aura_dev
+      POSTGRES_USER: aura_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aura_dev_change_me}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      # Bind to localhost ONLY — not 0.0.0.0 in development
+      - '127.0.0.1:5432:5432'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U aura_app -d aura_dev']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: aura_api_dev
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://aura_app:${POSTGRES_PASSWORD:-aura_dev_change_me}@postgres:5432/aura_dev
+      AURA_JWT_SECRET: ${AURA_JWT_SECRET:-REPLACE_THIS_IN_REAL_ENV}
+      AURA_JWT_ISSUER: ${AURA_JWT_ISSUER:-aura-bff}
+      AURA_JWT_AUDIENCE: ${AURA_JWT_AUDIENCE:-aura-api}
+      AURA_JWT_LIFETIME_SECONDS: ${AURA_JWT_LIFETIME_SECONDS:-300}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+      APP_ENV: ${APP_ENV:-development}
+    ports:
+      - '127.0.0.1:8000:8000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -f http://localhost:8000/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:
+    driver: local

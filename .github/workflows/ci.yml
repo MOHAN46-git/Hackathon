@@ -1,0 +1,250 @@
+name: AURA CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+    # NOTE: Do NOT use pull_request_target — it runs with write access for untrusted PRs.
+    # pull_request is safe for running project code from forks.
+
+# Minimum required permissions — explicitly set
+permissions:
+  contents: read
+
+jobs:
+  # ── Frontend: Lint + Typecheck + Test + Build ─────────────────────────────
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test (unit + security)
+        run: npm test -- --passWithNoTests
+
+      - name: Build (production)
+        run: npm run build
+        env:
+          # Required for build — use placeholder values in CI (build-time only)
+          NEXTAUTH_URL: "http://localhost:3000"
+          AUTH_SECRET: "ci-build-placeholder-secret-32chars-min"
+          OIDC_CLIENT_ID: "ci-placeholder-client-id"
+          OIDC_CLIENT_SECRET: "ci-placeholder-client-secret"
+          OIDC_ISSUER: "https://accounts.google.com"
+          AURA_API_URL: "http://localhost:8000"
+          AURA_JWT_SECRET: "ci-build-placeholder-jwt-secret-48chars-minimum"
+          AURA_JWT_ISSUER: "aura-bff"
+          AURA_JWT_AUDIENCE: "aura-api"
+          ALLOWED_ORIGINS: "http://localhost:3000"
+
+  # ── Backend: Lint + Typecheck + Test + Security Tests ─────────────────────
+  backend:
+    name: Backend (FastAPI)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check app/ tests/
+
+      - name: Format check (ruff)
+        run: ruff format --check app/ tests/
+
+      - name: Run all tests (including security tests)
+        run: pytest tests/ -v --tb=short
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite+aiosqlite:///:memory:
+          AURA_JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
+          AURA_JWT_ISSUER: aura-bff
+          AURA_JWT_AUDIENCE: aura-api
+          ALLOWED_ORIGINS: http://localhost:3000
+
+      - name: Security tests only (explicit step for SG-01 evidence)
+        run: pytest tests/test_jwt_validation.py tests/test_bola.py tests/test_identity_mapping.py tests/test_request_id.py tests/test_log_redaction.py tests/test_cors_config.py -v
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite+aiosqlite:///:memory:
+          AURA_JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
+          AURA_JWT_ISSUER: aura-bff
+          AURA_JWT_AUDIENCE: aura-api
+          ALLOWED_ORIGINS: http://localhost:3000
+
+  # ── Dependency Vulnerability Checks ───────────────────────────────────────
+  dependency-audit:
+    name: Dependency Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pip-audit
+        run: pip install pip-audit
+
+      - name: Python dependency audit (pip-audit)
+        run: |
+          cd apps/api
+          pip install -e ".[dev]"
+          pip-audit --strict --format=json --output pip-audit-results.json || \
+            (echo "::warning::pip-audit found vulnerabilities. See pip-audit-results.json" && \
+             cat pip-audit-results.json && exit 1)
+
+      - name: Frontend npm audit
+        run: |
+          cd apps/web
+          npm audit --audit-level=high || \
+            echo "::warning::npm audit found high/critical vulnerabilities"
+
+      - name: Upload audit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-results
+          path: apps/api/pip-audit-results.json
+          if-no-files-found: ignore
+
+  # ── Migration Verification ─────────────────────────────────────────────────
+  migrations:
+    name: Migration Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: aura_test
+          POSTGRES_USER: aura_app
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Run migrations
+        run: alembic upgrade head
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+asyncpg://aura_app:ci_test_password@localhost:5432/aura_test
+          AURA_JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
+          AURA_JWT_ISSUER: aura-bff
+          AURA_JWT_AUDIENCE: aura-api
+          ALLOWED_ORIGINS: http://localhost:3000
+
+      - name: Verify migration state
+        run: alembic check
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+asyncpg://aura_app:ci_test_password@localhost:5432/aura_test
+          AURA_JWT_SECRET: ci-test-jwt-secret-must-be-at-least-32-chars
+          AURA_JWT_ISSUER: aura-bff
+          AURA_JWT_AUDIENCE: aura-api
+          ALLOWED_ORIGINS: http://localhost:3000
+
+  # ── Secret Scanning ────────────────────────────────────────────────────────
+  secret-scan:
+    name: Secret Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify no .env files in repository
+        run: |
+          # Check that no actual .env files are tracked (only .env.example)
+          if git ls-files | grep -E "^\.env$|/\.env$" | grep -v "\.env\.example"; then
+            echo "ERROR: .env file found in tracked files"
+            exit 1
+          fi
+          echo "No .env files found in tracked files (only .env.example)"
+
+      - name: Check for obvious secret patterns
+        run: |
+          # Simple pattern check for commonly committed secrets
+          # Not a replacement for a full secret scanner but a basic safeguard
+          forbidden_patterns=(
+            "OIDC_CLIENT_SECRET=.*[a-zA-Z0-9]"
+            "AUTH_SECRET=.*[a-zA-Z0-9]"
+            "AURA_JWT_SECRET=.*[a-zA-Z0-9]"
+            "DATABASE_URL=.*:[^@]*@"
+          )
+          found=0
+          for pattern in "${forbidden_patterns[@]}"; do
+            # Exclude .env.example (which only has placeholders)
+            if git ls-files | xargs grep -l --include="*.env" "$pattern" 2>/dev/null; then
+              echo "WARNING: Possible secret pattern found: $pattern"
+              found=1
+            fi
+          done
+          if [ $found -eq 1 ]; then
+            echo "::warning::Potential secrets detected. Review the files above."
+          else
+            echo "No obvious secret patterns found in tracked files."
+          fi

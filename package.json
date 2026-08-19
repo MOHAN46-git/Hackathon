@@ -1,0 +1,21 @@
+{
+  "name": "aura",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AURA — AI-Powered Life & Work Automation Platform (Sprint 0 / P0 Foundation)",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "build:web": "pnpm --filter web build",
+    "test:web": "pnpm --filter web test",
+    "typecheck:web": "pnpm --filter web typecheck",
+    "lint:web": "pnpm --filter web lint",
+    "audit": "pnpm audit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,31 @@
+# AURA Web .dockerignore
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Next.js build
+.next/
+out/
+
+# Node
+node_modules/
+
+# Tests
+__tests__/
+*.test.ts
+*.test.tsx
+jest.config.ts
+
+# Dev
+.vscode/
+.idea/
+*.swp
+
+# Git
+.git/
+.gitignore
+
+# Docs
+*.md
